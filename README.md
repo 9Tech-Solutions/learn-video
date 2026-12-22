@@ -201,7 +201,7 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design rationale
 
 ### Route: agy first
 
-With the Antigravity CLI (`agy`) on PATH, a plain run hands the whole video to agy in one sandboxed, read-only call and needs no API key. `--tier`, `--model`, `--offline` or `--no-agy` (or `LEARN_VIDEO_AGY=off`) select the API tiers below. The agy model defaults to `gemini-4-argon-high`, set by `LEARN_VIDEO_AGY_MODEL` or `[agy] model` in `config.toml`. Without agy and without a key, the run stops with `NO_AGY_NO_API_KEY` before downloading anything.
+With the Antigravity CLI (`agy`) on PATH, a plain run hands the whole video to agy in one sandboxed, read-only call and needs no API key. `--tier`, `--model`, `--offline` or `--no-agy` (or `LEARN_VIDEO_AGY=off`) select the API tiers below. The agy model defaults to `gemini-4-argon-high`, set by `LEARN_VIDEO_AGY_MODEL` or `[agy] model` in `config.toml`. When agy no longer lists that default, the first `gemini-*-high` model from `agy models` is used and a warning names it. Without agy and without a key, the run stops with `NO_AGY_NO_API_KEY` before downloading anything.
 
 ### Tier presets
 

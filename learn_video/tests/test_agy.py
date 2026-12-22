@@ -58,6 +58,30 @@ class TestFindAgy(unittest.TestCase):
             self.assertEqual(agy.agy_model(empty), agy.DEFAULT_MODEL)
 
 
+class TestResolveModel(unittest.TestCase):
+    LISTING = "Fetching available models...\ngemini-9-x-low\tX (Low)\nclaude-z-high\tZ (High)\ngemini-9-x-high\tX (High)\n"
+
+    def _resolve(self, wanted, stdout="", returncode=0):
+        proc = mock.Mock(stdout=stdout, returncode=returncode)
+        with mock.patch.object(agy.subprocess, "run", return_value=proc):
+            return agy.resolve_model("agy", wanted)
+
+    def test_dropped_default_falls_back_to_listed_gemini_high(self):
+        self.assertEqual(self._resolve(agy.DEFAULT_MODEL, self.LISTING), "gemini-9-x-high")
+
+    def test_listed_default_is_kept(self):
+        listing = self.LISTING + agy.DEFAULT_MODEL + "\tDefault\n"
+        self.assertEqual(self._resolve(agy.DEFAULT_MODEL, listing), agy.DEFAULT_MODEL)
+
+    def test_user_model_is_never_swapped(self):
+        self.assertEqual(self._resolve("my-model", self.LISTING), "my-model")
+
+    def test_failed_listing_keeps_default(self):
+        self.assertEqual(self._resolve(agy.DEFAULT_MODEL, returncode=1), agy.DEFAULT_MODEL)
+        with mock.patch.object(agy.subprocess, "run", side_effect=OSError):
+            self.assertEqual(agy.resolve_model("agy", agy.DEFAULT_MODEL), agy.DEFAULT_MODEL)
+
+
 class TestParseOutput(unittest.TestCase):
     def test_structured_output(self):
         notes = agy.parse_output(_envelope())
@@ -122,6 +146,11 @@ class TestCommandAndSizing(unittest.TestCase):
 
 
 class TestNode(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(agy, "list_models", return_value=[])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _seed(self, root: Path) -> cache.CachePaths:
         paths = cache.CachePaths(root=root / "vid")
         paths.root.mkdir(parents=True)
