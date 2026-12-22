@@ -10,13 +10,18 @@ import contextlib
 import json
 import shutil
 import subprocess
+import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from . import cache, logging_
 from .errors import EnvironmentError_, TargetError, TransientError
 
 SHORT_VIDEO_THRESHOLD_S = 60.0
+_RETRY_DELAYS_S = (5.0, 10.0)  # three attempts in total
+
+T = TypeVar("T")
 
 
 def _require_ytdlp() -> str:
@@ -27,6 +32,21 @@ def _require_ytdlp() -> str:
             install_cmd="pip install yt-dlp",
         )
     return path
+
+
+def _retry_transient(label: str, fn: Callable[[], T]) -> T:
+    """Call `fn`, retrying `TransientError` with a short backoff.
+
+    YouTube intermittently answers 403 on the media URL. yt-dlp does not
+    recover from that itself, but a new process extracts a new signed URL.
+    """
+    for attempt, delay in enumerate(_RETRY_DELAYS_S, start=1):
+        try:
+            return fn()
+        except TransientError as exc:
+            logging_.warn(f"{label} attempt {attempt} failed, retrying in {delay:.0f}s: {exc}")
+            time.sleep(delay)
+    return fn()
 
 
 def _probe_metadata(url: str) -> dict[str, Any]:
@@ -159,7 +179,7 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
                 str(video_file) if video_file else None, captions_path,
             )
 
-        meta = _probe_metadata(url)
+        meta = _retry_transient("metadata probe", lambda: _probe_metadata(url))
 
     title = meta.get("title")
     # Prefer explicit id from yt-dlp; it's more reliable than URL parsing.
@@ -171,7 +191,9 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
         "INGEST",
         f"downloading {title or url!r} ({duration / 60:.1f} min)",
     ):
-        video_path = _download_video(url, paths.root, duration_s=duration)
+        video_path = _retry_transient(
+            "download", lambda: _download_video(url, paths.root, duration_s=duration)
+        )
     captions_path = _find_caption(paths.root)
     if captions_path is None:
         logging_.warn("no platform captions (missing or rate limited), whisper will transcribe")

@@ -12,6 +12,7 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ### Fixed
 
+- The metadata probe and the video download now retry transient failures (three attempts, 5 s and 10 s apart). Only model calls were retried before, so one intermittent YouTube HTTP 403 ended the run with "transient failure after retries".
 - A caption download failure (YouTube HTTP 429) no longer aborts the whole download: `--ignore-errors` makes it a warning and whisper transcribes instead. A failed video download still fails the run.
 - google-genai 3.x calls the v1 API by default, where the `-latest` tier aliases return 404. The CLI now defaults `GOOGLE_GENAI_API_VERSION` to `v1beta`.
 
