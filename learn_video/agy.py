@@ -110,6 +110,38 @@ def agy_model(loaded: config.LoadedConfig | None = None) -> str:
     return configured if isinstance(configured, str) and configured else DEFAULT_MODEL
 
 
+def list_models(agy_path: str) -> list[str]:
+    """Model ids from `agy models`, in agy's own order. Empty when the listing fails."""
+    try:
+        proc = subprocess.run(
+            [agy_path, "models"], capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=60, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if proc.returncode != 0:
+        return []
+    return [line.split("\t")[0].strip() for line in proc.stdout.splitlines() if "\t" in line]
+
+
+def resolve_model(agy_path: str, wanted: str) -> str:
+    """Replace DEFAULT_MODEL when agy's catalog no longer lists it.
+
+    The catalog changes without notice. A model the user set is never swapped,
+    so a typo there still fails loudly.
+    """
+    if wanted != DEFAULT_MODEL:
+        return wanted
+    models = list_models(agy_path)
+    if not models or wanted in models:
+        return wanted
+    fallback = next((m for m in models if m.startswith("gemini-") and m.endswith("-high")), None)
+    if fallback is None:
+        return wanted
+    logging_.warn(f"agy no longer lists {wanted}, using {fallback} (set LEARN_VIDEO_AGY_MODEL to choose)")
+    return fallback
+
+
 def target_block_count(duration_s: float) -> int:
     """About 1.5 blocks per minute, never fewer than 6 or more than 40."""
     return max(6, min(40, round(duration_s / 60.0 * 1.5)))
@@ -290,7 +322,7 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
             "agy needs the media file but it was pruned",
             fix_hint="re-run with --fresh to download again",
         )
-    model = agy_model()
+    model = resolve_model(agy_path, agy_model())
     duration = float(state.get("duration_s") or 0.0)
     minutes = timeout_minutes(duration)
     schema_path = paths.root / _SCHEMA_NAME

@@ -19,7 +19,7 @@ The CLI checks for agy first.
 | 1 | `agy` (the Antigravity CLI) is on PATH and no `--tier`, `--model`, `--offline` or `--no-agy` was passed | **agy**: ingest → transcribe → agy watches the whole video (picture and sound) in one sandboxed, read-only call → fuse | no API key, agy's own quota |
 | 2 | agy is missing, switched off (`LEARN_VIDEO_AGY=off`), or a provider flag was passed | **API stages**: ingest → transcribe → target → keyframes → vision → classify → fuse | `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY` for `--tier=max`) |
 
-The agy model defaults to `gemini-4-argon-high`. Override it with `LEARN_VIDEO_AGY_MODEL` or `[agy] model` in `config.toml`. Videos over 60 MB get a 360p proxy before agy sees them.
+The agy model defaults to `gemini-4-argon-high`. Override it with `LEARN_VIDEO_AGY_MODEL` or `[agy] model` in `config.toml`. When agy no longer lists that default, the first `gemini-*-high` model from `agy models` is used and a warning names it. Videos over 60 MB get a 360p proxy before agy sees them.
 
 API tiers:
 
