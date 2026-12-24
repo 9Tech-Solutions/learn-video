@@ -10,12 +10,13 @@ import contextlib
 import json
 import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar
 
-from . import cache, logging_
+from . import cache, logging_, tiktok
 from .errors import EnvironmentError_, TargetError, TransientError
 
 SHORT_VIDEO_THRESHOLD_S = 60.0
@@ -65,7 +66,7 @@ def _probe_metadata(url: str) -> dict[str, Any]:
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").lower()
         if any(
-            k in stderr for k in ("private", "deleted", "unavailable", "removed", "drm")
+            k in stderr for k in ("private", "deleted", "unavailable", "removed", "drm", "log in")
         ):
             raise TargetError(f"Video is inaccessible: {exc.stderr.strip()}") from exc
         raise TransientError(f"yt-dlp probe failed: {exc.stderr.strip()}") from exc
@@ -75,19 +76,16 @@ def _probe_metadata(url: str) -> dict[str, Any]:
         raise TransientError("yt-dlp returned unparseable JSON") from exc
 
 
-def _format_for_duration(duration_s: float) -> str:
-    """Pick a yt-dlp format string scaled to video length.
+def _format_args(duration_s: float, portrait: bool = False) -> list[str]:
+    """yt-dlp format options scaled to video length and shape.
 
-    The video only feeds ffmpeg frame grabs (JPEG q4) and, for <60s clips,
-    one Gemini upload. 480p is readable for code-on-screen content and is
-    roughly half the bytes of 720p, so it is the ceiling for everything up
-    to 90 min. Past that, 360p: the probe classifies most of those as
-    audio-first anyway. Raise the cap here if a run produces unreadable
-    frames.
+    The video only feeds frame grabs and one model upload, so 480p is enough for
+    a landscape picture. `res` in `-S` is the short side: a portrait phone clip
+    gets 720 because its text sits in a narrow frame, and a height cap would
+    leave it 270 pixels wide. Past 90 min, 360p: most of those are audio-first.
     """
-    if duration_s > 90 * 60:       # >1.5h → 360p
-        return "bv*[height<=360]+ba/b[height<=360]/worst"
-    return "bv*[height<=480]+ba/b[height<=480]/best"
+    short_side = 360 if duration_s > 90 * 60 else 720 if portrait else 480
+    return ["-f", "bv*+ba/b", "-S", f"res:{short_side},vcodec:h264"]
 
 
 def _timeout_for_duration(duration_s: float) -> int:
@@ -95,14 +93,13 @@ def _timeout_for_duration(duration_s: float) -> int:
     return min(3600, max(900, int(duration_s * 0.5) + 600))
 
 
-def _download_video(url: str, out_dir: Path, duration_s: float = 0.0) -> Path:
+def _download_video(url: str, out_dir: Path, duration_s: float = 0.0, portrait: bool = False) -> Path:
     ytdlp = _require_ytdlp()
     tmpl = str(out_dir / "video.%(ext)s")
-    fmt = _format_for_duration(duration_s)
     proc = subprocess.run(
         [
             ytdlp,
-            "-f", fmt,
+            *_format_args(duration_s, portrait),
             "--merge-output-format", "mp4",
             "--write-auto-subs",
             "--sub-langs", "en.*",
@@ -148,92 +145,115 @@ def _find_caption(out_dir: Path) -> Path | None:
     return keep
 
 
+def _download_sound(url: str, out_dir: Path) -> Path | None:
+    """The sound of a photo post, usually an .mp3. A post without one still has its pictures."""
+    proc = subprocess.run(
+        [_require_ytdlp(), "-f", "ba/b", "-o", str(out_dir / "sound.%(ext)s"), "--no-warnings", url],
+        check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+    )
+    if proc.returncode != 0:
+        logging_.warn(f"no sound for this photo post: {proc.stderr.strip()[-200:]}")
+    return next(iter(sorted(out_dir.glob("sound.*"))), None)
+
+
+def _download_photo_post(url: str, out_dir: Path) -> tuple[Path, float]:
+    """A TikTok photo post as a slideshow with its sound, and the slideshow's length."""
+    out = out_dir / "video.mp4"
+    with tempfile.TemporaryDirectory(dir=out_dir) as tmp:
+        sound = _download_sound(tiktok.ytdlp_url(url), Path(tmp))
+        return out, tiktok.build_slideshow(url, sound, out)
+
+
+def _from_cache(video_id: str, state: dict[str, Any]) -> dict[str, Any] | None:
+    """A finished or resumable run: meta plus (video OR derived artifacts) means no download.
+
+    After `prune` the video is gone but transcript/frames/fused remain, and every
+    downstream stage can run from those.
+    """
+    paths = cache.paths_for(video_id)
+    meta = cache.read_meta(paths)
+    video_file = cache.find_video(paths)
+    resumable = video_file is not None or cache.has_artifacts(paths)
+    if meta.get("duration_s") is None or not resumable or state.get("fresh"):
+        return None
+    logging_.info(
+        f"cache hit, video_id={video_id}" + ("" if video_file else " (media pruned, running from artifacts)")
+    )
+    captions = meta.get("captions_path")
+    return _ingest_return(
+        video_id, paths, meta,
+        str(video_file) if video_file else None,
+        captions if captions and Path(captions).exists() else None,
+    )
+
+
 def node(state: dict[str, Any]) -> dict[str, Any]:
     """LangGraph node: returns the state keys it updates."""
-    url = state["url"]
-    video_id = state.get("video_id") or cache.derive_video_id(url)
-    # Do not create the dir yet: for non-YouTube URLs the derived id is a
-    # URL hash that yt-dlp replaces with the canonical id below, and an
-    # early mkdir leaves an empty orphan folder per run.
-    paths = cache.paths_for(video_id)
+    url = tiktok.expand_url(state["url"])
+    known_id = state.get("video_id") or cache.derive_video_id(url)
 
     with logging_.stage("INGEST", f"probing metadata for {url}"):
-        # Cache check: meta + (video OR derived artifacts) means no network.
-        # After `prune` the video is gone but transcript/frames/fused remain,
-        # and every downstream stage can run from those.
-        existing_meta = cache.read_meta(paths)
-        video_file = cache.find_video(paths)
-        resumable = video_file is not None or cache.has_artifacts(paths)
-        if existing_meta.get("duration_s") is not None and resumable and not state.get("fresh"):
-            logging_.info(
-                f"cache hit, video_id={video_id}"
-                + ("" if video_file else " (media pruned, running from artifacts)")
-            )
-            duration = float(existing_meta["duration_s"])
-            title = existing_meta.get("title")
-            captions_path = existing_meta.get("captions_path")
-            if captions_path and not Path(captions_path).exists():
-                captions_path = None
-            return _ingest_return(
-                video_id, paths, title, duration,
-                str(video_file) if video_file else None, captions_path,
-            )
+        cached = _from_cache(known_id, state)
+        if cached is not None:
+            return cached
+        meta = _retry_transient("metadata probe", lambda: _probe_metadata(tiktok.ytdlp_url(url)))
 
-        meta = _retry_transient("metadata probe", lambda: _probe_metadata(url))
-
-    title = meta.get("title")
-    # Prefer explicit id from yt-dlp; it's more reliable than URL parsing.
-    video_id = meta.get("id") or video_id
+    # Prefer the id from yt-dlp. For most sites the derived one is only a URL
+    # hash, so the cache is checked again and no directory is made before this.
+    video_id = meta.get("id") or known_id
+    if video_id != known_id:
+        cached = _from_cache(video_id, state)
+        if cached is not None:
+            return cached
     paths = cache.ensure_dir(video_id)
+    title = meta.get("title")
     duration = float(meta.get("duration") or 0.0)
 
-    with logging_.stage(
-        "INGEST",
-        f"downloading {title or url!r} ({duration / 60:.1f} min)",
-    ):
-        video_path = _retry_transient(
-            "download", lambda: _download_video(url, paths.root, duration_s=duration)
-        )
+    with logging_.stage("INGEST", f"downloading {title or url!r} ({duration / 60:.1f} min)"):
+        if tiktok.is_tiktok(url) and not tiktok.has_picture(meta):
+            logging_.info("photo post, joining its pictures into a slideshow")
+            video_path, duration = _retry_transient("photo post", lambda: _download_photo_post(url, paths.root))
+        else:
+            portrait = (meta.get("height") or 0) > (meta.get("width") or 0)
+            video_path = _retry_transient(
+                "download", lambda: _download_video(url, paths.root, duration_s=duration, portrait=portrait)
+            )
     captions_path = _find_caption(paths.root)
     if captions_path is None:
-        logging_.warn("no platform captions (missing or rate limited), whisper will transcribe")
+        logging_.warn("no platform captions (missing or rate limited)")
 
+    details = {
+        "title": title,
+        "duration_s": duration,
+        "uploader": meta.get("uploader"),
+        "description": meta.get("description"),
+    }
+    video, captions = str(video_path), str(captions_path) if captions_path else None
     cache.update_meta(
-        paths,
-        video_id=video_id,
-        url=url,
-        title=title,
-        duration_s=duration,
-        video_path=str(video_path),
-        captions_path=str(captions_path) if captions_path else None,
+        paths, video_id=video_id, url=state["url"], video_path=video, captions_path=captions, **details
     )
-    return _ingest_return(
-        video_id,
-        paths,
-        title,
-        duration,
-        str(video_path),
-        str(captions_path) if captions_path else None,
-    )
+    return _ingest_return(video_id, paths, details, video, captions)
 
 
 def _encodable(text: str | None) -> str | None:
-    """yt-dlp titles can hold half of an emoji, which neither fused.md nor an API call can encode."""
+    """yt-dlp text can hold half of an emoji, which neither fused.md nor an API call can encode."""
     return text.encode("utf-8", "replace").decode("utf-8") if text else text
 
 
 def _ingest_return(
     video_id: str,
     paths: cache.CachePaths,
-    title: str | None,
-    duration: float,
+    details: dict[str, Any],
     video_path: str | None,
     captions_path: str | None,
 ) -> dict[str, Any]:
+    duration = float(details["duration_s"])
     return {
         "video_id": video_id,
         "cache_dir": str(paths.root),
-        "title": _encodable(title),
+        "title": _encodable(details.get("title")),
+        "uploader": _encodable(details.get("uploader")),
+        "description": _encodable(details.get("description")),
         "duration_s": duration,
         "is_short_video": 0 < duration <= SHORT_VIDEO_THRESHOLD_S,
         "video_path": video_path,

@@ -40,6 +40,7 @@ python -m learn_video.cli run "https://www.youtube.com/watch?v=<id>"
 # flags
 python -m learn_video.cli run "<url>" \
   --no-agy                   # skip agy even when it is on PATH
+  --focus="hook, cuts"       # what to learn from the video
   --tier=lite|pro|max        # model quality preset (implies the API stages)
   --model=<provider:model>   # override vision model (highest precedence)
   --offline                  # route to local Ollama
@@ -67,7 +68,7 @@ The slash command `~/.claude/commands/learn-video.md` drives Claude to:
 |---|---|---|
 | 1. Ingest | `ingest.py` | `yt-dlp` metadata probe + download; capped at 480p (360p past 90 min), caption failures only warn |
 | agy route | `agy.py` | Whole video to `agy` in one sandboxed call, replaces probe/target/keyframes/vision/classify |
-| 2. Transcribe | `transcribe.py` | Platform auto-captions first, `faster-whisper small.en` fallback |
+| 2. Transcribe | `transcribe.py` | Platform auto-captions first, multilingual `faster-whisper small` fallback on the API route (agy hears the audio itself) |
 | Probe | `probe.py` | Classifies video as `visual | audio | mixed` from 5 sample frames |
 | 3a. Target | `target.py` | LLM picks 3–15 timestamps worth a frame (sliding 15-min windows for >25-min videos) |
 | 3b. Summary | `summary.py` | Audio-first path: chapter-style transcript summary, no frames |

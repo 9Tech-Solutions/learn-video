@@ -62,7 +62,7 @@ A `.env` file in the repo root is auto-loaded when `python-dotenv` is installed.
 # backoff_cap_s = 60
 
 # [whisper]
-# model = "small.en"
+# model = "small"
 # compute_type = "int8"
 ```
 

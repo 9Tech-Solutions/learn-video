@@ -27,5 +27,5 @@
 #                                                 # env LEARN_VIDEO_AGY_MODEL overrides, LEARN_VIDEO_AGY=off skips agy
 
 # [whisper]
-# model = "small.en"                              # CPU int8
+# model = "small"                                 # CPU int8
 # compute_type = "int8"

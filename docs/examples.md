@@ -44,7 +44,7 @@ Rate-limit math: 25 frames × 13 req / 60 s cap = ~115 s theoretical minimum. Ac
 ```
 [1/6 INGEST] downloading 'The simplest formatting rules do the most heavy lifting.' (1.3 min)
 [1/6 INGEST] done (5.7s)
-[2/6 TRANSCRIBE] no captions: running faster-whisper small.en (CPU int8)
+[2/6 TRANSCRIBE] no captions: running faster-whisper small (CPU int8)
 [2/6 TRANSCRIBE] done (38.7s)
 [PROBE] → visual (confidence 1.00): The video consists entirely of code snippets and text overlays...
 [3/6 TARGETING] kept 5 targets (after filtering)

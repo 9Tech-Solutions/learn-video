@@ -26,7 +26,7 @@ class TestCachePaths(unittest.TestCase):
         )
 
     def test_derive_video_id_falls_back_to_hash(self):
-        vid = cache.derive_video_id("https://tiktok.com/@u/video/7123456789")
+        vid = cache.derive_video_id("https://vimeo.com/7123456789")
         self.assertTrue("_" in vid)
         self.assertGreater(len(vid), 12)
 

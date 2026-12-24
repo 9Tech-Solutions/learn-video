@@ -31,6 +31,9 @@ def format_markdown(
     video_kind_reason: str | None = None,
     recommended_form: str | None = None,
     recommended_form_reason: str | None = None,
+    uploader: str | None = None,
+    description: str | None = None,
+    focus: str | None = None,
 ) -> str:
     lines: list[str] = []
     lines.append(f"# {title or 'Video Notes'}")
@@ -47,10 +50,18 @@ def format_markdown(
         reason = f", {video_kind_reason}" if video_kind_reason else ""
         lines.append(f"- **video-kind:** `{video_kind}`{conf}{reason}")
     lines.append(f"- **URL:** {url}")
+    if uploader:
+        lines.append(f"- **Posted by:** {uploader}")
+    if focus:
+        lines.append(f"- **Focus:** {focus}")
     lines.append(f"- **Video ID:** `{video_id}`")
     lines.append(f"- **Targeting model:** `{targeting_model_id}`")
     lines.append(f"- **Vision model:** `{vision_model_id}`")
     lines.append("")
+    if description and description.strip() and description.strip() != (title or "").strip():
+        lines += ["## Description by the poster", ""]
+        lines += [f"> {line}".rstrip() for line in description.strip().splitlines()]
+        lines.append("")
     lines.append("## Timeline")
     lines.append("")
 
@@ -92,6 +103,9 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
         video_kind_reason=state.get("video_kind_reason"),
         recommended_form=state.get("recommended_form"),
         recommended_form_reason=state.get("recommended_form_reason"),
+        uploader=state.get("uploader"),
+        description=state.get("description"),
+        focus=state.get("focus"),
     )
 
     with logging_.stage("FUSE", f"writing timeline → {paths.fused}"):

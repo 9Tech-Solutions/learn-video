@@ -10,8 +10,18 @@ All notable changes to this project are documented here. Format follows [Keep a 
 - **Key preflight**: on the API route a missing key now stops the run with `NO_AGY_NO_API_KEY` before any download.
 - **Media pruning**: downloaded media and raw captions are deleted once `fused.md` exists. `--keep-video` / `keep_video` keep them, `cache-prune` cleans every entry, and re-runs work from the cached artifacts (vision blocks are cached in `meta.json`).
 
+- **TikTok photo posts**: the pictures are joined into a slideshow with the post's sound (new `tiktok.py`). App share links resolve to their post.
+- `--focus "<what to learn>"` tells the watcher where to put the detail. Cached notes are reused only for the same focus.
+- The poster's name and description are kept in `meta.json` and `fused.md`, and agy reads the description.
+
 ### Fixed
 
+- A video without captions crashed at the transcribe step on a fresh install: faster-whisper 1.2.1 passes PyAV an option that PyAV 19 dropped. ffmpeg now decodes the audio, and a video without sound gives an empty transcript.
+- Speech in other languages came out as invented English, because the fallback model was `small.en`. It is now the multilingual `small`, with voice detection on.
+- The agy route no longer runs whisper when captions are missing: agy hears the audio itself.
+- A repeated TikTok link now hits the cache. Its key was a URL hash the first run never wrote, so the video was downloaded again each time.
+- Portrait clips are capped by their short side (720), not their height: a 480 height cap left a phone clip 270 pixels wide.
+- A login-only post now fails at once as inaccessible. It was retried as a transient error.
 - The metadata probe and the video download now retry transient failures (three attempts, 5 s and 10 s apart). Only model calls were retried before, so one intermittent YouTube HTTP 403 ended the run with "transient failure after retries".
 - The agy route no longer fails when agy drops the default model from its catalog: it falls back to the first `gemini-*-high` model that `agy models` lists and warns. A model set by the user is never swapped.
 - The default agy model is `gemini-4-neon-high`, because agy removed `gemini-4-argon-high`. A model agy does not know now fails as a configuration error with a fix hint, not as a transient failure.

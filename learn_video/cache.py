@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import tiktok
+
 CACHE_ROOT = Path.home() / ".claude" / "cache" / "learn-video"
 
 _SAFE = re.compile(r"[^A-Za-z0-9_\-]")
@@ -24,8 +26,8 @@ _SAFE = re.compile(r"[^A-Za-z0-9_\-]")
 def derive_video_id(url: str) -> str:
     """Stable per-URL directory name.
 
-    YouTube-style 11-char IDs are preserved when present; otherwise we fall
-    back to a URL hash prefix so unusual inputs still get a stable folder.
+    YouTube-style 11-char IDs and TikTok post ids are preserved when present;
+    otherwise we fall back to a URL hash prefix so unusual inputs still get a stable folder.
     """
     # yt-dlp will give us the canonical id later; for cache-dir resolution
     # we use either the embedded id or a deterministic prefix so
@@ -33,6 +35,9 @@ def derive_video_id(url: str) -> str:
     m = re.search(r"(?:v=|youtu\.be/|/shorts/)([A-Za-z0-9_\-]{11})", url)
     if m:
         return m.group(1)
+    post = tiktok.post_id(url)
+    if post:
+        return post
     digest = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
     safe = _SAFE.sub("_", url)[-32:]
     return f"{digest}_{safe}"
@@ -189,6 +194,11 @@ def prune_all() -> tuple[int, int]:
             touched += 1
             freed += got
     return touched, freed
+
+
+def same_focus(meta: dict[str, Any], state: dict[str, Any]) -> bool:
+    """Cached notes answer a run that asks for no focus, or for the focus they were made with."""
+    return not state.get("focus") or state["focus"] == meta.get("focus")
 
 
 def write_meta(paths: CachePaths, meta: dict[str, Any]) -> None:
