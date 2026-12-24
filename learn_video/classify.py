@@ -1,7 +1,7 @@
-"""Post-fusion classification: suggests a downstream form for /learn-eval.
+"""Post-fusion classification: suggests what form the notes should be kept in.
 
-One cheap Flash Lite call after the content is fused. Tells /learn-eval
-whether this looks like a reusable ``skill``, a guardrail ``rule``, a
+One cheap Flash Lite call after the content is fused. Tells the keep-or-drop
+step of the slash command whether this looks like a reusable ``skill``, a guardrail ``rule``, a
 one-off ``tip``, a context-only ``note``, or low-signal ``discard`` material.
 """
 

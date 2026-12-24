@@ -10,7 +10,7 @@
 
 [defaults]
 # tier = "lite"                                   # lite | pro | max
-# notes_only = false                              # skip /learn-eval handoff
+# notes_only = false                              # skip the keep-or-drop step
 # keep_video = false                              # keep video.mp4 after fuse (default: pruned)
 
 # [models]
@@ -23,7 +23,7 @@
 # backoff_cap_s = 60
 
 # [agy]
-# model = "gemini-4-argon-high"                   # used when `agy` is on PATH (default route)
+# model = "gemini-4-neon-high"                    # used when `agy` is on PATH (default route)
 #                                                 # env LEARN_VIDEO_AGY_MODEL overrides, LEARN_VIDEO_AGY=off skips agy
 
 # [whisper]

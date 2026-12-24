@@ -14,11 +14,14 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 - The metadata probe and the video download now retry transient failures (three attempts, 5 s and 10 s apart). Only model calls were retried before, so one intermittent YouTube HTTP 403 ended the run with "transient failure after retries".
 - The agy route no longer fails when agy drops the default model from its catalog: it falls back to the first `gemini-*-high` model that `agy models` lists and warns. A model set by the user is never swapped.
+- The default agy model is `gemini-4-neon-high`, because agy removed `gemini-4-argon-high`. A model agy does not know now fails as a configuration error with a fix hint, not as a transient failure.
+- Progress lines are written as UTF-8, so arrows and dashes survive a Windows pipe.
 - A caption download failure (YouTube HTTP 429) no longer aborts the whole download: `--ignore-errors` makes it a warning and whisper transcribes instead. A failed video download still fails the run.
 - google-genai 3.x calls the v1 API by default, where the `-latest` tier aliases return 404. The CLI now defaults `GOOGLE_GENAI_API_VERSION` to `v1beta`.
 
 ### Changed
 
+- **Keep-or-drop step**: the slash command no longer hands off to `/learn-eval`, which came from a separate plugin. It checks existing coverage, gives one verdict, and saves a skill, a rule or a memory with stock Claude Code. New skills go to `~/.claude/skills/<name>/`, because the old `skills/learned/<name>/` path never loads.
 - **Downloads** are capped at 480p (360p past 90 min). The video only feeds JPEG frame grabs, so 720p cost bytes without readable gain.
 - **Docs**: README, CHANGELOG, CONTRIBUTING, `docs/*.md`, `SKILL.md`, and `commands/learn-video.md` rewritten to drop em dashes (U+2014) in favor of hyphens, commas, parentheses, or sentence splits. Applies to Python docstrings / comments and the single `pyproject.toml` comment as well.
 - **Docs**: README test-count claim synced with the actual suite.

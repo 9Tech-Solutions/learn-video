@@ -20,7 +20,7 @@ Subcommands:
 | `--offline` | off | Route to local Ollama (`qwen2.5vl:3b`) |
 | `--fresh` | off | Delete cache for this video and re-run every stage |
 | `--short` | off | Force whole-video File API upload; fails if video > 60 s |
-| `--notes-only` | off | Skip `/learn-eval` handoff (produce `fused.md` and stop) |
+| `--notes-only` | off | Skip the keep-or-drop step (produce `fused.md` and stop) |
 
 ### Exit codes
 
@@ -122,4 +122,4 @@ print(final_state["video_kind"])
 ...
 ```
 
-Parsers downstream (e.g. `/learn-eval`) should key off `recommended-form:` and `video-kind:` lines; they are always present and appear before the `## Timeline` header.
+Parsers downstream should key off `recommended-form:` and `video-kind:` lines; they are always present and appear before the `## Timeline` header.

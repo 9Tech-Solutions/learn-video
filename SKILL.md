@@ -1,12 +1,12 @@
 ---
 name: learn-video
-description: Extract reusable knowledge from a YouTube/TikTok/Vimeo URL via an audio+visual fused timeline. agy (Antigravity CLI) watches the whole video when it is installed, otherwise a 6-stage API pipeline runs (ingest → transcribe → probe → target/summary → vision → classify → fuse). Hands off to /learn-eval so the output lands in the right bin (skill, rule, tip, note, discard). Use this when the user shares a video URL and wants extracted notes, not when they want the video downloaded or clipped.
+description: Extract reusable knowledge from a YouTube/TikTok/Vimeo URL via an audio+visual fused timeline. agy (Antigravity CLI) watches the whole video when it is installed, otherwise a 6-stage API pipeline runs (ingest → transcribe → probe → target/summary → vision → classify → fuse). Ends with a keep-or-drop step that saves a skill, a rule or a memory, or nothing. Use this when the user shares a video URL and wants extracted notes, not when they want the video downloaded or clipped.
 license: MIT. See LICENSE.
 ---
 
 # learn-video
 
-Pull a video from any `yt-dlp`-supported site (1800+ including YouTube, TikTok, Vimeo), align its audio with what's on screen, and produce a `fused.md` timeline ready for `/learn-eval` to save as a `SKILL.md`, rule, tip, or note.
+Pull a video from any `yt-dlp`-supported site (1800+ including YouTube, TikTok, Vimeo), align its audio with what's on screen, and produce a `fused.md` timeline, then keep what is reusable as a skill, a rule or a memory.
 
 Unlike transcript-only skills, this one uses an LLM to pick which timestamps need a visual reference, extracts just those frames with ffmpeg, and asks a vision model to fuse each frame with its transcript window. The output reads as `AUDIO / VISUAL / FUSED` blocks aligned to `[mm:ss]` markers.
 
@@ -19,8 +19,8 @@ Pass `--tier`, `--model`, `--offline` or `--no-agy` (or set `LEARN_VIDEO_AGY=off
 ## When to use
 
 - User shares a tutorial, talk, or short-form dev clip and wants the knowledge, not the video.
-- User wants a consistent pipeline from many videos (e.g. an entire creator's channel) into the ECC knowledge system.
-- Output needs to flow into `/learn-eval`: the `recommended-form:` header in `fused.md` is designed for that handoff.
+- User wants a consistent pipeline from many videos (e.g. an entire creator's channel) into reusable skills and notes.
+- User wants the reusable part saved: the `recommended-form:` header in `fused.md` is the starting point for that decision.
 
 ## When *not* to use
 
@@ -45,11 +45,11 @@ python -m learn_video.cli run "<url>" \
   --offline                  # route to local Ollama
   --fresh                    # bypass cache
   --short                    # force whole-video File API upload (fails if >60s)
-  --notes-only               # skip /learn-eval handoff
+  --notes-only               # skip the keep-or-drop step
   --keep-video               # keep the downloaded media after fuse (default: pruned)
 ```
 
-Stdout is the path to `fused.md`. Stderr carries `[N/6 STAGE]` progress lines. Claude should read `fused.md` after the CLI returns and hand off to `/learn-eval` unless `--notes-only`.
+Stdout is the path to `fused.md`. Stderr carries `[N/6 STAGE]` progress lines. Claude should read `fused.md` after the CLI returns and run the keep-or-drop step unless `--notes-only`.
 
 ## Invocation from the slash command
 
@@ -59,7 +59,7 @@ The slash command `~/.claude/commands/learn-video.md` drives Claude to:
 2. Shell out to `python -m learn_video.cli run "$URL" [flags]` from the repo root (or wherever `learn_video` is importable).
 3. Read the resulting `fused.md`.
 4. Summarize the timeline for the user (title, `video-kind`, `recommended-form`, block count, 1–2 highlight `FUSED:` lines).
-5. Unless `--notes-only`, invoke `/learn-eval` with the `fused.md` contents.
+5. Unless `--notes-only`, follow step 5 of `commands/learn-video.md`: check existing coverage, give one verdict, and save a skill, a rule, a memory or nothing.
 
 ## Pipeline stages (in `learn_video/`)
 

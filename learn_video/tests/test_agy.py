@@ -82,6 +82,23 @@ class TestResolveModel(unittest.TestCase):
             self.assertEqual(agy.resolve_model("agy", agy.DEFAULT_MODEL), agy.DEFAULT_MODEL)
 
 
+class TestRunAgyErrors(unittest.TestCase):
+    def _run(self, stderr):
+        proc = mock.Mock(stdout="", stderr=stderr, returncode=1)
+        with mock.patch.object(agy.subprocess, "run", return_value=proc):
+            agy.run_agy(["agy"], workdir=Path("."), minutes=1)
+
+    def test_unknown_model_is_a_configuration_error(self):
+        with self.assertRaises(ConfigurationError) as ctx:
+            self._run('error: invalid model selection (--model "x"): not recognized\nAvailable models:\n  Y')
+        self.assertIn('--model "x"', str(ctx.exception))
+        self.assertIn("agy models", ctx.exception.fix_hint)
+
+    def test_other_failures_stay_transient(self):
+        with self.assertRaises(TransientError):
+            self._run("connection reset")
+
+
 class TestParseOutput(unittest.TestCase):
     def test_structured_output(self):
         notes = agy.parse_output(_envelope())
@@ -169,7 +186,7 @@ class TestNode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
              mock.patch.object(cache, "CACHE_ROOT", Path(tmp)), \
              mock.patch.object(agy, "find_agy", return_value="agy"), \
-             mock.patch.object(agy, "agy_model", return_value="gemini-4-argon-high"):
+             mock.patch.object(agy, "agy_model", return_value="gemini-9-x-high"):
             paths = self._seed(Path(tmp))
             seen = {}
 
@@ -180,7 +197,7 @@ class TestNode(unittest.TestCase):
             with mock.patch.object(agy, "run_agy", side_effect=fake_run):
                 out = agy.node(self._state(paths))
             self.assertEqual([b.t for b in out["fused_blocks"]], [5, 65])
-            self.assertEqual(out["vision_model_id"], "agy:gemini-4-argon-high")
+            self.assertEqual(out["vision_model_id"], "agy:gemini-9-x-high")
             self.assertIn("agy_transcript.txt", seen["files"])
             self.assertIn("video.mp4", seen["cmd"][2])
             meta = cache.read_meta(paths)

@@ -24,7 +24,7 @@ from .errors import ConfigurationError, TransientError
 from .ffmpeg_util import require_ffmpeg
 from .state import FusedBlock
 
-DEFAULT_MODEL = "gemini-4-argon-high"
+DEFAULT_MODEL = "gemini-4-neon-high"
 # agy refused review cuts above ~60 MB in practice, so bigger downloads get a proxy.
 AGY_MAX_BYTES = 60 * 1024 * 1024
 _PROXY_BUDGET_BYTES = 55 * 1024 * 1024
@@ -33,6 +33,7 @@ _TRANSCRIPT_NAME = "agy_transcript.txt"
 _SCHEMA_NAME = "agy_schema.json"
 _OFF_VALUES = {"0", "off", "false", "no"}
 _CANNOT_VIEW = "CANNOT_VIEW_VIDEO"
+_BAD_MODEL = "invalid model selection"
 
 _FORMS = ["skill", "rule", "tip", "note", "discard"]
 _KINDS = ["visual", "audio", "mixed"]
@@ -271,8 +272,13 @@ def run_agy(cmd: list[str], *, workdir: Path, minutes: int) -> str:
     except subprocess.TimeoutExpired as exc:
         raise TransientError(f"agy did not finish within {minutes + 5} min") from exc
     if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout).strip()[-400:]
-        raise TransientError(f"agy exited {proc.returncode}: {tail}")
+        output = (proc.stderr or proc.stdout).strip()
+        if _BAD_MODEL in output:
+            raise ConfigurationError(
+                f"agy rejected the model: {output.splitlines()[0]}",
+                fix_hint="pick an id from `agy models` and set LEARN_VIDEO_AGY_MODEL or [agy] model in config.toml",
+            )
+        raise TransientError(f"agy exited {proc.returncode}: {output[-400:]}")
     return proc.stdout
 
 
