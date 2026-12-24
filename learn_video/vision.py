@@ -168,7 +168,9 @@ def per_frame_node(state: dict[str, Any]) -> dict[str, Any]:
             f"{failures}/{len(frames)} vision calls failed, continuing with {len(blocks)} blocks"
         )
 
-    _store_blocks(paths, blocks, model_id)
+    # Only a complete run is cached. Otherwise a model that was down for a minute
+    # would stay the result, because the next run would never call it again.
+    _store_blocks(paths, [] if failures else blocks, model_id)
     return {"fused_blocks": blocks, "vision_model_id": model_id}
 
 

@@ -17,7 +17,7 @@ This matters more than it sounds. A tutorial narrator says _"just add this and t
 
 ## Who it's for
 
-- **Developers** harvesting knowledge from tutorials, talks, TikTok clips, and conference recordings into a skill library (`/learn-eval` routes the output into skills, rules, tips, or notes automatically).
+- **Developers** harvesting knowledge from tutorials, talks, TikTok clips, and conference recordings into a skill library (the slash command then saves what is worth keeping as a skill, a rule or a memory).
 - **Learners** who want a searchable reference of "what was shown at 14:23 when they said _this part is important_."
 - **Content curators** pulling the one reusable idea from a long video without re-watching it.
 - **Anyone** who has ever paused a tutorial, screenshotted the screen, and typed the caption into a note app by hand.
@@ -201,7 +201,7 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design rationale
 
 ### Route: agy first
 
-With the Antigravity CLI (`agy`) on PATH, a plain run hands the whole video to agy in one sandboxed, read-only call and needs no API key. `--tier`, `--model`, `--offline` or `--no-agy` (or `LEARN_VIDEO_AGY=off`) select the API tiers below. The agy model defaults to `gemini-4-argon-high`, set by `LEARN_VIDEO_AGY_MODEL` or `[agy] model` in `config.toml`. When agy no longer lists that default, the first `gemini-*-high` model from `agy models` is used and a warning names it. Without agy and without a key, the run stops with `NO_AGY_NO_API_KEY` before downloading anything.
+With the Antigravity CLI (`agy`) on PATH, a plain run hands the whole video to agy in one sandboxed, read-only call and needs no API key. `--tier`, `--model`, `--offline` or `--no-agy` (or `LEARN_VIDEO_AGY=off`) select the API tiers below. The agy model defaults to `gemini-4-neon-high`, set by `LEARN_VIDEO_AGY_MODEL` or `[agy] model` in `config.toml`. When agy no longer lists that default, the first `gemini-*-high` model from `agy models` is used and a warning names it. Without agy and without a key, the run stops with `NO_AGY_NO_API_KEY` before downloading anything.
 
 ### Tier presets
 
@@ -232,7 +232,7 @@ Edit `config.toml` in the repo root. It's commented and safe to copy into `~/.cl
 --offline                   # Route to local Ollama
 --fresh                     # Bypass cache for this run
 --short                     # Force whole-video File API upload (fails if >60s)
---notes-only                # Skip /learn-eval handoff
+--notes-only                # Skip the keep-or-drop step
 --keep-video                # Keep the downloaded media after fuse (default: pruned)
 ```
 
@@ -313,4 +313,4 @@ MIT. See [`LICENSE`](LICENSE).
 
 ## Acknowledgements
 
-Built on top of [`yt-dlp`](https://github.com/yt-dlp/yt-dlp), [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper), [`LangGraph`](https://langchain-ai.github.io/langgraph/), and [`LangChain`](https://langchain.com/). Designed for [Claude Code](https://claude.com/claude-code) and the Everything Claude Code (ECC) plugin ecosystem.
+Built on top of [`yt-dlp`](https://github.com/yt-dlp/yt-dlp), [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper), [`LangGraph`](https://langchain-ai.github.io/langgraph/), and [`LangChain`](https://langchain.com/). Designed for [Claude Code](https://claude.com/claude-code).

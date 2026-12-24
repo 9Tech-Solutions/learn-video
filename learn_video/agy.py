@@ -24,7 +24,7 @@ from .errors import ConfigurationError, TransientError
 from .ffmpeg_util import require_ffmpeg
 from .state import FusedBlock
 
-DEFAULT_MODEL = "gemini-4-argon-high"
+DEFAULT_MODEL = "gemini-4-neon-high"
 # agy refused review cuts above ~60 MB in practice, so bigger downloads get a proxy.
 AGY_MAX_BYTES = 60 * 1024 * 1024
 _PROXY_BUDGET_BYTES = 55 * 1024 * 1024
@@ -33,6 +33,7 @@ _TRANSCRIPT_NAME = "agy_transcript.txt"
 _SCHEMA_NAME = "agy_schema.json"
 _OFF_VALUES = {"0", "off", "false", "no"}
 _CANNOT_VIEW = "CANNOT_VIEW_VIDEO"
+_BAD_MODEL = "invalid model selection"
 
 _FORMS = ["skill", "rule", "tip", "note", "discard"]
 _KINDS = ["visual", "audio", "mixed"]
@@ -100,14 +101,14 @@ def find_agy() -> str | None:
     return shutil.which("agy")
 
 
-def agy_model(loaded: config.LoadedConfig | None = None) -> str:
-    """LEARN_VIDEO_AGY_MODEL, then config.toml [agy] model, then DEFAULT_MODEL."""
+def configured_model(loaded: config.LoadedConfig | None = None) -> str | None:
+    """The model the user chose: LEARN_VIDEO_AGY_MODEL, then config.toml [agy] model. None when unset."""
     env = os.environ.get("LEARN_VIDEO_AGY_MODEL", "").strip()
     if env:
         return env
     loaded = loaded or config.load()
     configured = loaded.agy.get("model")
-    return configured if isinstance(configured, str) and configured else DEFAULT_MODEL
+    return configured if isinstance(configured, str) and configured else None
 
 
 def list_models(agy_path: str) -> list[str]:
@@ -124,21 +125,21 @@ def list_models(agy_path: str) -> list[str]:
     return [line.split("\t")[0].strip() for line in proc.stdout.splitlines() if "\t" in line]
 
 
-def resolve_model(agy_path: str, wanted: str) -> str:
-    """Replace DEFAULT_MODEL when agy's catalog no longer lists it.
+def resolve_model(agy_path: str, configured: str | None) -> str:
+    """The configured model as it is, otherwise DEFAULT_MODEL or its closest listed successor.
 
     The catalog changes without notice. A model the user set is never swapped,
     so a typo there still fails loudly.
     """
-    if wanted != DEFAULT_MODEL:
-        return wanted
+    if configured:
+        return configured
     models = list_models(agy_path)
-    if not models or wanted in models:
-        return wanted
+    if not models or DEFAULT_MODEL in models:
+        return DEFAULT_MODEL
     fallback = next((m for m in models if m.startswith("gemini-") and m.endswith("-high")), None)
     if fallback is None:
-        return wanted
-    logging_.warn(f"agy no longer lists {wanted}, using {fallback} (set LEARN_VIDEO_AGY_MODEL to choose)")
+        return DEFAULT_MODEL
+    logging_.warn(f"agy no longer lists {DEFAULT_MODEL}, using {fallback} (set LEARN_VIDEO_AGY_MODEL to choose)")
     return fallback
 
 
@@ -271,8 +272,13 @@ def run_agy(cmd: list[str], *, workdir: Path, minutes: int) -> str:
     except subprocess.TimeoutExpired as exc:
         raise TransientError(f"agy did not finish within {minutes + 5} min") from exc
     if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout).strip()[-400:]
-        raise TransientError(f"agy exited {proc.returncode}: {tail}")
+        output = (proc.stderr or proc.stdout).strip()
+        if _BAD_MODEL in output:
+            raise ConfigurationError(
+                f"agy rejected the model: {output.splitlines()[0]}",
+                fix_hint="pick an id from `agy models` and set LEARN_VIDEO_AGY_MODEL or [agy] model in config.toml",
+            )
+        raise TransientError(f"agy exited {proc.returncode}: {output[-400:]}")
     return proc.stdout
 
 
@@ -322,7 +328,7 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
             "agy needs the media file but it was pruned",
             fix_hint="re-run with --fresh to download again",
         )
-    model = resolve_model(agy_path, agy_model())
+    model = resolve_model(agy_path, configured_model())
     duration = float(state.get("duration_s") or 0.0)
     minutes = timeout_minutes(duration)
     schema_path = paths.root / _SCHEMA_NAME

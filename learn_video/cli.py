@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import io
 import os
 import sys
 from pathlib import Path
@@ -25,6 +26,13 @@ from .errors import (
     TransientError,
 )
 from .state import PipelineState
+
+
+def _utf8_stdio() -> None:
+    """Progress lines carry non-ASCII text, which a Windows pipe writes in the ANSI code page."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
 
 
 def _maybe_load_dotenv() -> None:
@@ -117,7 +125,7 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument(
         "--notes-only",
         action="store_true",
-        help="Skip /learn-eval handoff (produce fused.md and stop)",
+        help="Skip the keep-or-drop step (produce fused.md and stop)",
     )
     run_p.add_argument(
         "--keep-video",
@@ -219,6 +227,7 @@ def _cache_clean(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _utf8_stdio()
     parser = _parser()
     args = parser.parse_args(argv)
     if args.cmd == "run" or args.cmd is None and hasattr(args, "url"):

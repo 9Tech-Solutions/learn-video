@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import unittest
@@ -5,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from learn_video import cache, ingest, keyframes, pipeline, vision
-from learn_video.state import FusedBlock, Target
+from learn_video.state import FrameRef, FusedBlock, Target
 
 
 def _seed(root: Path, *, video: bool = True, transcript: bool = True, fused: bool = True) -> cache.CachePaths:
@@ -166,6 +167,34 @@ class TestVisionCache(unittest.TestCase):
             vision._store_blocks(paths, [FusedBlock(t=1.0, audio="a", fused="f")], "m:x")
             with mock.patch.object(cache, "CACHE_ROOT", fake_root):
                 self.assertIsNone(vision._cached_blocks(paths, {"fresh": True}))
+
+    def test_a_run_with_a_failed_frame_is_not_cached(self):
+        down = [True]
+
+        def answer(_model, vi, *, model_id):
+            if down[0] and vi.image_b64 == second:
+                raise RuntimeError("503")
+            return "VISUAL: v\nFUSED: good note"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp) / "learn-video"
+            paths = _seed(fake_root / "vid", video=False)
+            refs = []
+            for t, data in ((1.0, b"first"), (2.0, b"second")):
+                paths.frame(t).write_bytes(data)
+                refs.append(FrameRef(t=t, image_path=str(paths.frame(t)), transcript_window="said"))
+            second = base64.b64encode(b"second").decode()
+            state = {"video_id": "vid", "frames": refs}
+            with mock.patch.object(cache, "CACHE_ROOT", fake_root), \
+                 mock.patch.object(vision.model_client, "build_chat_model"), \
+                 mock.patch.object(vision.model_client, "tag_model"), \
+                 mock.patch.object(vision.model_client, "invoke_vision", side_effect=answer) as calls:
+                self.assertEqual(len(vision.per_frame_node(state)["fused_blocks"]), 1)
+                down[0] = False
+                self.assertEqual(len(vision.per_frame_node(state)["fused_blocks"]), 2)
+                before = calls.call_count
+                vision.per_frame_node(state)
+                self.assertEqual(calls.call_count, before)
 
 
 if __name__ == "__main__":

@@ -50,12 +50,12 @@ class TestFindAgy(unittest.TestCase):
     def test_model_precedence(self):
         loaded = config.LoadedConfig("lite", {}, False, {}, {}, agy={"model": "gemini-3.8-flash-high"})
         with mock.patch.dict(os.environ, {"LEARN_VIDEO_AGY_MODEL": ""}):
-            self.assertEqual(agy.agy_model(loaded), "gemini-3.8-flash-high")
+            self.assertEqual(agy.configured_model(loaded), "gemini-3.8-flash-high")
         with mock.patch.dict(os.environ, {"LEARN_VIDEO_AGY_MODEL": "x-model"}):
-            self.assertEqual(agy.agy_model(loaded), "x-model")
+            self.assertEqual(agy.configured_model(loaded), "x-model")
         empty = config.LoadedConfig("lite", {}, False, {}, {})
         with mock.patch.dict(os.environ, {"LEARN_VIDEO_AGY_MODEL": ""}):
-            self.assertEqual(agy.agy_model(empty), agy.DEFAULT_MODEL)
+            self.assertIsNone(agy.configured_model(empty))
 
 
 class TestResolveModel(unittest.TestCase):
@@ -67,19 +67,39 @@ class TestResolveModel(unittest.TestCase):
             return agy.resolve_model("agy", wanted)
 
     def test_dropped_default_falls_back_to_listed_gemini_high(self):
-        self.assertEqual(self._resolve(agy.DEFAULT_MODEL, self.LISTING), "gemini-9-x-high")
+        self.assertEqual(self._resolve(None, self.LISTING), "gemini-9-x-high")
 
     def test_listed_default_is_kept(self):
         listing = self.LISTING + agy.DEFAULT_MODEL + "\tDefault\n"
-        self.assertEqual(self._resolve(agy.DEFAULT_MODEL, listing), agy.DEFAULT_MODEL)
+        self.assertEqual(self._resolve(None, listing), agy.DEFAULT_MODEL)
 
     def test_user_model_is_never_swapped(self):
         self.assertEqual(self._resolve("my-model", self.LISTING), "my-model")
 
+    def test_user_model_equal_to_the_default_is_never_swapped(self):
+        self.assertEqual(self._resolve(agy.DEFAULT_MODEL, self.LISTING), agy.DEFAULT_MODEL)
+
     def test_failed_listing_keeps_default(self):
-        self.assertEqual(self._resolve(agy.DEFAULT_MODEL, returncode=1), agy.DEFAULT_MODEL)
+        self.assertEqual(self._resolve(None, returncode=1), agy.DEFAULT_MODEL)
         with mock.patch.object(agy.subprocess, "run", side_effect=OSError):
-            self.assertEqual(agy.resolve_model("agy", agy.DEFAULT_MODEL), agy.DEFAULT_MODEL)
+            self.assertEqual(agy.resolve_model("agy", None), agy.DEFAULT_MODEL)
+
+
+class TestRunAgyErrors(unittest.TestCase):
+    def _run(self, stderr):
+        proc = mock.Mock(stdout="", stderr=stderr, returncode=1)
+        with mock.patch.object(agy.subprocess, "run", return_value=proc):
+            agy.run_agy(["agy"], workdir=Path("."), minutes=1)
+
+    def test_unknown_model_is_a_configuration_error(self):
+        with self.assertRaises(ConfigurationError) as ctx:
+            self._run('error: invalid model selection (--model "x"): not recognized\nAvailable models:\n  Y')
+        self.assertIn('--model "x"', str(ctx.exception))
+        self.assertIn("agy models", ctx.exception.fix_hint or "")
+
+    def test_other_failures_stay_transient(self):
+        with self.assertRaises(TransientError):
+            self._run("connection reset")
 
 
 class TestParseOutput(unittest.TestCase):
@@ -169,7 +189,7 @@ class TestNode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
              mock.patch.object(cache, "CACHE_ROOT", Path(tmp)), \
              mock.patch.object(agy, "find_agy", return_value="agy"), \
-             mock.patch.object(agy, "agy_model", return_value="gemini-4-argon-high"):
+             mock.patch.object(agy, "configured_model", return_value="gemini-9-x-high"):
             paths = self._seed(Path(tmp))
             seen = {}
 
@@ -180,7 +200,7 @@ class TestNode(unittest.TestCase):
             with mock.patch.object(agy, "run_agy", side_effect=fake_run):
                 out = agy.node(self._state(paths))
             self.assertEqual([b.t for b in out["fused_blocks"]], [5, 65])
-            self.assertEqual(out["vision_model_id"], "agy:gemini-4-argon-high")
+            self.assertEqual(out["vision_model_id"], "agy:gemini-9-x-high")
             self.assertIn("agy_transcript.txt", seen["files"])
             self.assertIn("video.mp4", seen["cmd"][2])
             meta = cache.read_meta(paths)
