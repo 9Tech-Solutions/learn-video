@@ -116,6 +116,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip agy even when it is on PATH and use the API stages (needs an API key)",
     )
+    run_p.add_argument(
+        "--focus",
+        default=None,
+        help="What you want to learn from the video, e.g. \"hook, cuts and captions\"",
+    )
     run_p.add_argument("--fresh", action="store_true", help="Bypass cache")
     run_p.add_argument(
         "--short",
@@ -152,6 +157,7 @@ def _initial_state(args: argparse.Namespace, loaded: config.LoadedConfig) -> Pip
         "offline": bool(args.offline),
         "model_override": args.model,
         "force_short": bool(args.short),
+        "focus": (args.focus or "").strip() or None,
         "fresh": bool(args.fresh),
         "notes_only": bool(args.notes_only) or loaded.notes_only_default,
         "keep_video": bool(args.keep_video) or loaded.keep_video_default,

@@ -1,22 +1,24 @@
 import unittest
 
-from learn_video.ingest import _format_for_duration, _timeout_for_duration
+from learn_video.ingest import _format_args, _timeout_for_duration
 
 
-class TestFormatForDuration(unittest.TestCase):
-    def test_short_video_capped_at_480p(self):
-        self.assertIn("480", _format_for_duration(600.0))
-        self.assertNotIn("720", _format_for_duration(600.0))
+class TestFormatArgs(unittest.TestCase):
+    @staticmethod
+    def _sort(duration_s: float, portrait: bool = False) -> str:
+        args = _format_args(duration_s, portrait)
+        return args[args.index("-S") + 1]
 
-    def test_medium_video_gets_480p(self):
-        self.assertIn("480", _format_for_duration(60 * 60.0))
+    def test_landscape_is_capped_at_480p(self):
+        self.assertIn("res:480", self._sort(600.0))
 
-    def test_long_video_gets_360p(self):
-        self.assertIn("360", _format_for_duration(2 * 60 * 60.0))
+    def test_portrait_keeps_a_readable_width(self):
+        self.assertIn("res:720", self._sort(30.0, portrait=True))
 
-    def test_boundary_90_min(self):
-        self.assertIn("480", _format_for_duration(90 * 60))
-        self.assertIn("360", _format_for_duration(90 * 60 + 1))
+    def test_long_video_gets_360p_in_any_shape(self):
+        self.assertIn("res:480", self._sort(90 * 60))
+        self.assertIn("res:360", self._sort(90 * 60 + 1))
+        self.assertIn("res:360", self._sort(90 * 60 + 1, portrait=True))
 
 
 class TestTimeoutForDuration(unittest.TestCase):

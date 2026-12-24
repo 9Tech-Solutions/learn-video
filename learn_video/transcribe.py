@@ -2,21 +2,26 @@
 
 Order of preference:
   1. Platform auto-captions from ingest (seconds, free, no API).
-  2. faster-whisper small.en int8 (local CPU, ~30s on 60s clip).
+  2. On the agy route nothing: agy hears the audio itself, better than a small model.
+  3. faster-whisper small int8 (local CPU, multilingual, ~30s on 60s clip).
 """
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
 from . import cache, logging_
-from .errors import EnvironmentError_, TransientError
+from .errors import ConfigurationError, EnvironmentError_, TransientError
+from .ffmpeg_util import require_ffmpeg
 
-_WHISPER_MODEL = "small.en"
+_WHISPER_MODEL = "small"  # multilingual: small.en turned Thai speech into invented English
 _WHISPER_COMPUTE = "int8"
+_SAMPLE_RATE = 16000
+_NO_AUDIO = ("does not contain any stream", "matches no streams")
 
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -103,8 +108,32 @@ def _parse_vtt(vtt_path: Path) -> tuple[str, list[dict[str, Any]]]:
     return joined, segments
 
 
+def _decode_audio(video_path: Path) -> bytes:
+    """Mono 16 kHz float samples from ffmpeg, empty when the file has no sound.
+
+    faster-whisper decodes with PyAV and passes it an option that newer PyAV
+    releases dropped, so handing it a path crashes on a fresh install.
+    """
+    proc = subprocess.run(
+        [require_ffmpeg(), "-loglevel", "error", "-i", str(video_path), "-map", "0:a:0",
+         "-ac", "1", "-ar", str(_SAMPLE_RATE), "-f", "f32le", "-"],
+        check=False, capture_output=True, timeout=1800,
+    )
+    if proc.returncode != 0:
+        message = proc.stderr.decode("utf-8", "replace").strip()
+        if any(marker in message for marker in _NO_AUDIO):
+            return b""
+        raise TransientError(f"ffmpeg could not decode the audio: {message[-300:]}")
+    return proc.stdout
+
+
 def _whisper_transcribe(video_path: Path) -> tuple[str, list[dict[str, Any]]]:
+    samples = _decode_audio(video_path)
+    if not samples:
+        logging_.info("the video has no sound, nothing to transcribe")
+        return "", []
     try:
+        import numpy as np
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise EnvironmentError_(
@@ -117,7 +146,9 @@ def _whisper_transcribe(video_path: Path) -> tuple[str, list[dict[str, Any]]]:
     except Exception as exc:  # network/disk errors downloading model
         raise TransientError(f"faster-whisper model load failed: {exc}") from exc
 
-    segments_iter, _info = model.transcribe(str(video_path), word_timestamps=True)
+    segments_iter, _info = model.transcribe(
+        np.frombuffer(samples, dtype=np.float32), word_timestamps=True, vad_filter=True
+    )
     segments: list[dict[str, Any]] = []
     text_chunks: list[str] = []
     for seg in segments_iter:
@@ -163,10 +194,17 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
             text, segments = _parse_vtt(Path(captions_path))
             source = "captions"
 
+    if not text and state.get("engine") == "agy":
+        logging_.emit("TRANSCRIBE", "no captions, agy listens to the audio itself")
+        return {"transcript": "", "transcript_source": "none"}
+
     if not text:
         video_path = state.get("video_path")
         if not video_path or not Path(video_path).exists():
-            raise TransientError("no captions and no video file to transcribe")
+            raise ConfigurationError(
+                "no captions, and the media to transcribe was pruned",
+                fix_hint="re-run with --fresh to download again",
+            )
         with logging_.stage(
             "TRANSCRIBE",
             f"no captions, running faster-whisper {_WHISPER_MODEL} (CPU int8)",

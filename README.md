@@ -227,6 +227,7 @@ Edit `config.toml` in the repo root. It's commented and safe to copy into `~/.cl
 
 ```
 --no-agy                    # Skip agy even when it is on PATH
+--focus="hook, cuts, sound"  # What you want to learn from the video
 --tier=lite|pro|max         # Quality preset (default: lite), implies the API stages
 --model=<provider:model>    # Override vision model (highest precedence)
 --offline                   # Route to local Ollama
@@ -288,7 +289,7 @@ A batch run on 12 URLs (April 2026) from mixed sources:
 | Python 3.13 (3.11+) | runtime |
 | `ffmpeg` | keyframe extraction |
 | `yt-dlp` (via pip) | video download across 1800+ sites |
-| `faster-whisper small.en` | captions fallback (auto-downloads on first use, ~460MB) |
+| `faster-whisper small` | multilingual captions fallback on the API route (auto-downloads on first use, ~460MB) |
 | `agy` (Antigravity CLI) | default route, watches the whole video, no API key |
 | `GEMINI_API_KEY` | `lite`/`pro` tiers when agy is not used |
 | `ANTHROPIC_API_KEY` | `--tier=max` or `--model anthropic:*` |

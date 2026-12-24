@@ -13,9 +13,14 @@ from pydantic import BaseModel, Field
 Tier = Literal["lite", "pro", "max"]
 Engine = Literal["agy", "api"]
 Role = Literal["targeting", "vision"]
-TranscriptSource = Literal["captions", "whisper"]
+TranscriptSource = Literal["captions", "whisper", "none"]
 VideoKind = Literal["visual", "audio", "mixed"]
 RecommendedForm = Literal["skill", "rule", "tip", "note", "discard"]
+
+
+def focus_line(focus: str | None) -> str:
+    """Prompt line for --focus, empty when the run has none."""
+    return f"The reader wants to learn about: {focus}. Give that the most detail in visual and fused.\n" if focus else ""
 
 
 class Target(BaseModel):
@@ -67,10 +72,13 @@ class PipelineState(TypedDict, total=False):
     notes_only: bool
     keep_video: bool
     engine: Engine
+    focus: str | None
 
     # --- Populated during run ---
     cache_dir: str
     title: str | None
+    uploader: str | None
+    description: str | None
     duration_s: float | None
     is_short_video: bool
     video_path: str | None

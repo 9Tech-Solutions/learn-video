@@ -129,6 +129,7 @@ module = [
     "google.*",
     "anthropic.*",
     "faster_whisper.*",
+    "numpy.*",
     "yt_dlp.*",
     "json_repair.*",
     "tenacity.*",

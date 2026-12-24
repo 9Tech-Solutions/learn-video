@@ -16,7 +16,7 @@ from typing import Any
 
 from . import cache, config, logging_, model_client
 from .errors import ConfigurationError
-from .state import FrameRef, FusedBlock, VisionInput
+from .state import FrameRef, FusedBlock, VisionInput, focus_line
 
 # Concurrent frame requests. The sliding-window rate limiter in
 # model_client enforces provider RPM caps; this just determines how many
@@ -87,7 +87,7 @@ def _cached_blocks(paths: cache.CachePaths, state: dict[str, Any]) -> dict[str, 
         return None
     meta = cache.read_meta(paths)
     raw = meta.get("vision_blocks")
-    if not raw:
+    if not raw or not cache.same_focus(meta, state):
         return None
     blocks = [FusedBlock.model_validate(b) for b in raw]
     logging_.info(f"vision cache hit ({len(blocks)} blocks)")
@@ -128,6 +128,7 @@ def per_frame_node(state: dict[str, Any]) -> dict[str, Any]:
             return None
         prompt = (
             f"{_PER_FRAME_PROMPT}\n"
+            f"{focus_line(state.get('focus'))}"
             f"Timestamp: {ref.t:.1f}s\n"
             f"Transcript window:\n{ref.transcript_window}\n"
         )
@@ -170,7 +171,7 @@ def per_frame_node(state: dict[str, Any]) -> dict[str, Any]:
 
     # Only a complete run is cached. Otherwise a model that was down for a minute
     # would stay the result, because the next run would never call it again.
-    _store_blocks(paths, [] if failures else blocks, model_id)
+    _store_blocks(paths, [] if failures else blocks, model_id, focus=state.get("focus"))
     return {"fused_blocks": blocks, "vision_model_id": model_id}
 
 
@@ -202,7 +203,7 @@ def whole_video_node(state: dict[str, Any]) -> dict[str, Any]:
         )
 
     model = model_client.tag_model(model_client.build_chat_model(model_id), model_id)
-    vi = VisionInput(text=_WHOLE_VIDEO_PROMPT, video_path=video_path)
+    vi = VisionInput(text=_WHOLE_VIDEO_PROMPT + focus_line(state.get("focus")), video_path=video_path)
 
     with logging_.stage("VISION", f"{model_id} processing whole video (<60s)"):
         response = model_client.invoke_vision(model, vi, model_id=model_id)
@@ -215,7 +216,7 @@ def whole_video_node(state: dict[str, Any]) -> dict[str, Any]:
 
     # Parse blocks from the model's timeline output.
     blocks: list[FusedBlock] = _parse_timeline(str(content))
-    _store_blocks(paths, blocks, model_id, path="whole_video")
+    _store_blocks(paths, blocks, model_id, path="whole_video", focus=state.get("focus"))
     return {"fused_blocks": blocks, "vision_model_id": model_id}
 
 
