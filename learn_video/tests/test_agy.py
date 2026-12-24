@@ -92,7 +92,7 @@ class TestRunAgyErrors(unittest.TestCase):
         with self.assertRaises(ConfigurationError) as ctx:
             self._run('error: invalid model selection (--model "x"): not recognized\nAvailable models:\n  Y')
         self.assertIn('--model "x"', str(ctx.exception))
-        self.assertIn("agy models", ctx.exception.fix_hint)
+        self.assertIn("agy models", ctx.exception.fix_hint or "")
 
     def test_other_failures_stay_transient(self):
         with self.assertRaises(TransientError):
