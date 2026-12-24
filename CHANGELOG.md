@@ -16,6 +16,7 @@ All notable changes to this project are documented here. Format follows [Keep a 
 - The agy route no longer fails when agy drops the default model from its catalog: it falls back to the first `gemini-*-high` model that `agy models` lists and warns. A model set by the user is never swapped.
 - The default agy model is `gemini-4-neon-high`, because agy removed `gemini-4-argon-high`. A model agy does not know now fails as a configuration error with a fix hint, not as a transient failure.
 - Setting the agy model to the same name as the default now counts as your choice, so it is never swapped for a fallback.
+- Notes from a run where some vision calls failed are no longer cached as the final result: the next run tries those frames again.
 - A video title or note with half of an emoji no longer ends the run with a `UnicodeEncodeError`.
 - Progress lines are written as UTF-8, so arrows and dashes survive a Windows pipe.
 - A caption download failure (YouTube HTTP 429) no longer aborts the whole download: `--ignore-errors` makes it a warning and whisper transcribes instead. A failed video download still fails the run.
