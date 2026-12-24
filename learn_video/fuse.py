@@ -95,7 +95,7 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
     )
 
     with logging_.stage("FUSE", f"writing timeline → {paths.fused}"):
-        paths.fused.write_text(md, encoding="utf-8")
+        paths.fused.write_text(md, encoding="utf-8", errors="replace")
 
     cache.update_meta(
         paths,

@@ -217,6 +217,11 @@ def node(state: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _encodable(text: str | None) -> str | None:
+    """yt-dlp titles can hold half of an emoji, which neither fused.md nor an API call can encode."""
+    return text.encode("utf-8", "replace").decode("utf-8") if text else text
+
+
 def _ingest_return(
     video_id: str,
     paths: cache.CachePaths,
@@ -228,7 +233,7 @@ def _ingest_return(
     return {
         "video_id": video_id,
         "cache_dir": str(paths.root),
-        "title": title,
+        "title": _encodable(title),
         "duration_s": duration,
         "is_short_video": 0 < duration <= SHORT_VIDEO_THRESHOLD_S,
         "video_path": video_path,
