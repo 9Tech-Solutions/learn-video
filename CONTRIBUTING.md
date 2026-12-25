@@ -20,13 +20,14 @@ These are load-bearing. Violating them defeats the portability story that justif
 
 ### Local quality gates
 
-Before opening a PR, run these three commands. CI runs the same set on every push and PR:
+Before every push, run one command. It runs the same checks as CI:
 
 ```bash
-ruff check .                                               # lint
-mypy scripts learn_video                                   # typecheck
-python -m unittest discover -s learn_video/tests -t .      # tests
+uv run scripts/check.py        # uv fetches the tools on its own
+python scripts/check.py        # or inside a venv with the [dev] extras
 ```
+
+It runs ruff, mypy, a byte-compile and the unit tests, all of them even when one fails, and names what failed.
 
 Install the tooling once via the `[dev]` extras: `pip install .[dev]`.
 - **Pure-Python stages** (ingest format selection, cache paths, VTT dedup, target filtering, window splitting, fuse markdown, rate limiter, invoke_structured fallbacks) have full coverage and no network calls.
@@ -38,11 +39,10 @@ Install the tooling once via the `[dev]` extras: `pip install .[dev]`.
 1. Fork + branch from `main`.
 2. Write the test first. See existing tests for the style.
 3. Implement.
-4. `python -m unittest discover -s learn_video/tests -t .` - must be green.
-5. `python -m compileall -q learn_video/` - must be clean.
-6. If you changed the pipeline graph in `pipeline.py`, update the diagram in `README.md` and `SKILL.md`.
-7. If you touched `config.py` `TIER_MODELS`, add a note to `CHANGELOG.md`.
-8. Open the PR with: what changed, why, and which tests prove it.
+4. `uv run scripts/check.py` - every check must pass.
+5. If you changed the pipeline graph in `pipeline.py`, update the diagram in `README.md` and `SKILL.md`.
+6. If you touched `config.py` `TIER_MODELS`, add a note to `CHANGELOG.md`.
+7. Open the PR with: what changed, why, and which tests prove it.
 
 ## Common extensions
 
